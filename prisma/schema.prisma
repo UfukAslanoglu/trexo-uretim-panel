@@ -1,0 +1,176 @@
+// Trexo Inovasyon - Uretim Sureci ve Akilli Stok Takip Paneli
+// Veritabani semasi (PostgreSQL + Prisma)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- ENUMLAR ----------
+
+enum Role {
+  CEO
+  EMPLOYEE
+}
+
+enum ProductionStage {
+  DESIGN      // Tasarim / Ar-Ge
+  PRODUCTION  // Uretimde / Montajda
+  TESTING     // Test Ediliyor (Kalite Kontrol)
+  PACKAGING   // Paketleme / Teslimata Hazir
+  COMPLETED   // Tamamlandi / Arsivlendi
+}
+
+enum Priority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum MaterialCategory {
+  RAW_MATERIAL     // Hammadde
+  ELECTRONIC       // Elektronik bilesen
+  SEMI_FINISHED    // Yari mamul
+}
+
+enum StockMovementType {
+  IN           // Depoya giris (satin alma, iade)
+  OUT          // Uretimde kullanim / cikis
+  ADJUSTMENT   // Sayim duzeltmesi
+}
+
+enum AlertLevel {
+  LOW
+  CRITICAL
+}
+
+// ---------- MODELLER ----------
+
+model User {
+  id             String    @id @default(cuid())
+  name           String
+  email          String    @unique
+  passwordHash   String
+  role           Role      @default(EMPLOYEE)
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+
+  assignedOrders WorkOrder[]     @relation("AssignedEmployee")
+  createdOrders  WorkOrder[]     @relation("CreatedBy")
+  stageChanges   StageHistory[]
+  stockMovements StockMovement[]
+
+  @@map("users")
+}
+
+model WorkOrder {
+  id            String          @id @default(cuid())
+  serialNumber  String          @unique // Seri numarasi (orn: TRX-RIG-0042)
+  productName   String          // Orn: "Motorlu Kamera Rig Sistemi V3"
+  productType   String          // Orn: "Rig", "Kamera Kafa Sistemi"
+  stage         ProductionStage @default(DESIGN)
+  priority      Priority        @default(NORMAL)
+
+  assignedTo    User?   @relation("AssignedEmployee", fields: [assignedToId], references: [id])
+  assignedToId  String?
+
+  createdBy     User    @relation("CreatedBy", fields: [createdById], references: [id])
+  createdById   String
+
+  startDate     DateTime  @default(now())
+  targetDate    DateTime?
+  completedDate DateTime?
+
+  notes         String?
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  stageHistory  StageHistory[]
+  stockMovements StockMovement[]
+
+  @@map("work_orders")
+  @@index([stage])
+  @@index([assignedToId])
+}
+
+// Her asama gecisinin denetim kaydi (audit trail)
+model StageHistory {
+  id           String           @id @default(cuid())
+  workOrder    WorkOrder        @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  workOrderId  String
+  fromStage    ProductionStage?
+  toStage      ProductionStage
+  changedBy    User             @relation(fields: [changedById], references: [id])
+  changedById  String
+  note         String?
+  changedAt    DateTime         @default(now())
+
+  @@map("stage_history")
+  @@index([workOrderId])
+}
+
+model Material {
+  id              String            @id @default(cuid())
+  code            String            @unique // SKU, orn: "EL-MOT-0012"
+  name            String
+  category        MaterialCategory
+  unit            String            // adet, metre, kg, litre...
+  quantityOnHand  Decimal           @default(0) @db.Decimal(12, 2)
+  criticalLevel   Decimal           @default(0) @db.Decimal(12, 2) // Bu seviyenin altinda alarm
+  unitCost        Decimal?          @db.Decimal(12, 2)
+  supplier        String?
+  active          Boolean           @default(true) // false = arsivlendi (silinmedi, gecmisi korunur)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  movements       StockMovement[]
+  alerts          StockAlert[]
+
+  @@map("materials")
+  @@index([category])
+}
+
+// Her stok hareketi (giris/cikis/duzeltme) burada loglanir.
+// Bir WorkOrder'a bagli OUT hareketleri "uretimde kullanilan malzeme" anlamina gelir.
+model StockMovement {
+  id             String            @id @default(cuid())
+  material       Material          @relation(fields: [materialId], references: [id])
+  materialId     String
+  type           StockMovementType
+  quantity       Decimal           @db.Decimal(12, 2)
+
+  // Is emri silinirse hareket kaydi kalir, sadece baglanti kopar (SetNull)
+  workOrder      WorkOrder?        @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+  workOrderId    String?
+
+  performedBy    User              @relation(fields: [performedById], references: [id])
+  performedById  String
+
+  note           String?
+  createdAt      DateTime          @default(now())
+
+  @@map("stock_movements")
+  @@index([materialId])
+  @@index([workOrderId])
+}
+
+// Kritik seviye altina dusen malzemeler icin uretilen alarm kayitlari
+model StockAlert {
+  id          String     @id @default(cuid())
+  material    Material   @relation(fields: [materialId], references: [id])
+  materialId  String
+  level       AlertLevel
+  message     String
+  isResolved  Boolean    @default(false)
+  createdAt   DateTime   @default(now())
+  resolvedAt  DateTime?
+
+  @@map("stock_alerts")
+  @@index([materialId, isResolved])
+}

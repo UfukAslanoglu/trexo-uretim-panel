@@ -1,0 +1,50 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-trexo-bg text-trexo-text antialiased;
+    background-image:
+      radial-gradient(circle at 20% 0%, rgba(0, 209, 178, 0.06), transparent 40%),
+      radial-gradient(circle at 80% 0%, rgba(59, 130, 246, 0.06), transparent 40%);
+    background-attachment: fixed;
+  }
+  ::selection {
+    @apply bg-trexo-accent/30;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-trexo-border rounded-full;
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-trexo-panel border border-trexo-border rounded-xl2 shadow-card;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium;
+  }
+  .btn-primary {
+    @apply bg-trexo-accent text-trexo-bg font-semibold px-4 py-2 rounded-lg hover:brightness-110 transition disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-secondary {
+    @apply bg-trexo-panel2 border border-trexo-border text-trexo-text px-4 py-2 rounded-lg hover:border-trexo-accent/50 transition;
+  }
+  .btn-danger {
+    @apply bg-trexo-danger/10 border border-trexo-danger/30 text-trexo-danger px-4 py-2 rounded-lg hover:bg-trexo-danger/20 transition;
+  }
+  .input-field {
+    @apply bg-trexo-panel2 border border-trexo-border rounded-lg px-3 py-2 text-sm text-trexo-text placeholder:text-trexo-muted focus:outline-none focus:ring-2 focus:ring-trexo-accent/50;
+  }
+}
